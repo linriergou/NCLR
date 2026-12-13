@@ -4,8 +4,20 @@
 static NSString *const NCLRResourceHTTPErrorDomain = @"NCLRResourceHTTP";
 static NSString *const NCLRResourceIntegrityErrorDomain = @"NCLRResourceIntegrity";
 NSString *const NCLRResourceStorageErrorDomain = @"NCLRResourceStorage";
-static NSString *const NCLRResourceMirrorHost = @"bmclapi2.bangbang93.com";
+NSString *const NCLRResourceMirrorDefaultsKey = @"NCLRResourceMirrorURL";
+static NSString *const NCLRResourceDefaultMirror = @"https://bmclapi2.bangbang93.com";
 static const unsigned long long NCLRMetadataByteLimit = 4 * 1024 * 1024;
+
+NSString *NCLRResourceMirrorOrigin(void) {
+    NSString *custom = [NSUserDefaults.standardUserDefaults stringForKey:NCLRResourceMirrorDefaultsKey];
+    custom = [custom stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    return custom.length ? custom : NCLRResourceDefaultMirror;
+}
+
+NSString *NCLRResourceMirrorHostName(void) {
+    NSURLComponents *parts = [NSURLComponents componentsWithString:NCLRResourceMirrorOrigin()];
+    return parts.host.lowercaseString ?: @"";
+}
 
 NSString *NCLRResourceSHA1(NSData *data) {
     unsigned char digest[CC_SHA1_DIGEST_LENGTH];
@@ -34,14 +46,25 @@ static NSURL *NCLRResourceMirrorURL(NSURL *officialURL) {
     if (![parts.scheme.lowercaseString isEqualToString:@"https"] ||
         parts.user || parts.password || parts.port || parts.query || parts.fragment) return nil;
     NSString *host = parts.host.lowercaseString;
+    NSString *suffix = nil;
     if ([host isEqualToString:@"resources.download.minecraft.net"]) {
-        parts.path = [@"/assets" stringByAppendingString:parts.path];
-    } else if (!([host isEqualToString:@"piston-data.mojang.com"] && [parts.path hasPrefix:@"/v1/objects/"]) &&
-               !([host isEqualToString:@"piston-meta.mojang.com"] && [parts.path hasPrefix:@"/v1/packages/"])) {
-        return nil;
+        suffix = [@"/assets" stringByAppendingString:parts.path];
+    } else if (([host isEqualToString:@"piston-data.mojang.com"] && [parts.path hasPrefix:@"/v1/objects/"]) ||
+               ([host isEqualToString:@"piston-meta.mojang.com"] && [parts.path hasPrefix:@"/v1/packages/"])) {
+        suffix = parts.path;
     }
-    parts.host = NCLRResourceMirrorHost;
-    return parts.URL;
+    if (!suffix) return nil;
+
+    // The mirror origin may carry a port and a path prefix, so it is applied
+    // verbatim instead of reusing the official request's components.
+    NSURLComponents *base = [NSURLComponents componentsWithString:NCLRResourceMirrorOrigin()];
+    if (!base.host.length || base.user || base.password || base.query || base.fragment) return nil;
+    NSString *scheme = base.scheme.lowercaseString;
+    if (![scheme isEqualToString:@"http"] && ![scheme isEqualToString:@"https"]) return nil;
+    NSString *prefix = base.path ?: @"";
+    while ([prefix hasSuffix:@"/"]) prefix = [prefix substringToIndex:prefix.length - 1];
+    base.path = [prefix stringByAppendingString:suffix];
+    return base.URL;
 }
 
 static NSError *NCLRDownloadError(NSString *domain, NSInteger code, NSString *message) {
@@ -255,7 +278,8 @@ static NSTimeInterval NCLRResourceRetryDelay(NSHTTPURLResponse *response) {
     }
 
     NSData *data = nil;
-    NSURL *mirror = preferMirror && [self cooldownForHost:NCLRResourceMirrorHost] <= 0
+    NSString *mirrorHost = NCLRResourceMirrorHostName();
+    NSURL *mirror = preferMirror && mirrorHost.length && [self cooldownForHost:mirrorHost] <= 0
         ? NCLRResourceMirrorURL(officialURL) : nil;
     if (mirror) {
         NSError *mirrorError = nil;
@@ -263,7 +287,7 @@ static NSTimeInterval NCLRResourceRetryDelay(NSHTTPURLResponse *response) {
         if (data && usedMirror) *usedMirror = YES;
         if (!data && (NCLRRetryableDownloadError(mirrorError) ||
                       [mirrorError.domain isEqualToString:NSURLErrorDomain])) {
-            [self deferHost:NCLRResourceMirrorHost forSeconds:20];
+            [self deferHost:mirrorHost forSeconds:20];
         }
     }
     if (!data) data = [self download:officialURL sha1:sha1 size:size mirror:NO progress:progress error:error];
