@@ -74,6 +74,11 @@
 			</array>
 		</dict>
 	</dict>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
 	<key>NSMotionUsageDescription</key>
 	<string>启用陀螺仪后，使用设备旋转控制游戏视角。</string>
 	<key>NSLocalNetworkUsageDescription</key>
