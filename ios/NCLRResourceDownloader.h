@@ -2,6 +2,13 @@
 
 extern NSString *const NCLRResourceStorageErrorDomain;
 
+// Resource mirror configuration shared with the Settings screen. The origin is
+// whatever the user typed ("http://192.168.1.20:8080", "https://bmclapi2.bangbang93.com", …);
+// when it is empty every mirrored request falls back to BMCLAPI.
+extern NSString *const NCLRResourceMirrorDefaultsKey;
+NSString *NCLRResourceMirrorOrigin(void);
+NSString *NCLRResourceMirrorHostName(void);
+
 BOOL NCLRIsResourceSHA1(NSString *value);
 BOOL NCLRResourceDataMatches(NSData *data, NSString *sha1, NSNumber *size);
 NSString *NCLRResourceSHA1(NSData *data);
