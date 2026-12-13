@@ -420,7 +420,8 @@ private struct LauncherPage: View {
             settingsCard(spacing: 7) {
                 eyebrow("资源下载")
                 control("source", height: 44)
-                text("国内源由 BMCLAPI 提供，失败时自动使用 Mojang 官方源。下次下载生效。", 12, .regular, "body")
+                settingValue("当前源", "sourceValue")
+                text("国内源由 BMCLAPI 提供；自定义可填局域网或自建镜像，支持 http/https 与端口，例如 http://192.168.1.20:8080。镜像失败时自动回退 Mojang 官方源。下次下载生效。", 12, .regular, "body")
                 settingValue("下载并发", "concurrencyValue")
                 control("downloadConcurrency")
                 text("同时下载 1–64 个资源文件，默认 64 路。修改后于下一次资源下载生效。", 11, .regular, "subdued")
