@@ -1,3 +1,4 @@
+# retry: hosted runner was not acquired
 ﻿name: nclr-lan-build
 
 on:
