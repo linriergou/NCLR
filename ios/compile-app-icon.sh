@@ -11,7 +11,7 @@ PARTIAL="$OUT/NCLRG-partial.plist"
 SDK_NAME="${SDK_NAME:-iphoneos}"
 IPHONEOS_DEPLOYMENT_TARGET="${IPHONEOS_DEPLOYMENT_TARGET:-15.0}"
 
-xcodebuild -version | grep -E '^Xcode 27(\.|$)'
+xcodebuild -version | grep -E '^Xcode (26|27)(\.|$)'
 test -f "$ICON_SOURCE/icon.json"
 test -d "$ICON_SOURCE/Assets"
 

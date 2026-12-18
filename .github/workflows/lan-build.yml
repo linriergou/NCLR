@@ -1,8 +1,8 @@
-﻿name: nclr-lan-build
+name: nclr-lan-build
 
 on:
   push:
-    branches: [lan-mirror]
+    branches: [lan-mirror-26]
   workflow_dispatch:
 
 permissions:
@@ -10,15 +10,14 @@ permissions:
 
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - name: Verify Xcode 27
+      - name: Report Xcode version
         run: |
           set -euxo pipefail
           xcodebuild -version
-          xcodebuild -version | grep -E '^Xcode 27(\.|$)'
           xcrun --sdk iphoneos --show-sdk-version
       - name: Verify iOS system DNS linkage
         run: |
