@@ -5,13 +5,18 @@ static NSString *const NCLRResourceHTTPErrorDomain = @"NCLRResourceHTTP";
 static NSString *const NCLRResourceIntegrityErrorDomain = @"NCLRResourceIntegrity";
 NSString *const NCLRResourceStorageErrorDomain = @"NCLRResourceStorage";
 NSString *const NCLRResourceMirrorDefaultsKey = @"NCLRResourceMirrorURL";
-static NSString *const NCLRResourceDefaultMirror = @"https://bmclapi2.bangbang93.com";
+static NSString *const NCLRResourceDefaultMirrorHost = @"bmclapi2.bangbang93.com";
+static NSString *const NCLRResourceDefaultMirrorScheme = @"https";
 static const unsigned long long NCLRMetadataByteLimit = 4 * 1024 * 1024;
+
+static NSString *NCLRResourceDefaultMirror(void) {
+    return [NSString stringWithFormat:@"%@://%@", NCLRResourceDefaultMirrorScheme, NCLRResourceDefaultMirrorHost];
+}
 
 NSString *NCLRResourceMirrorOrigin(void) {
     NSString *custom = [NSUserDefaults.standardUserDefaults stringForKey:NCLRResourceMirrorDefaultsKey];
     custom = [custom stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    return custom.length ? custom : NCLRResourceDefaultMirror;
+    return custom.length ? custom : NCLRResourceDefaultMirror();
 }
 
 NSString *NCLRResourceMirrorHostName(void) {
