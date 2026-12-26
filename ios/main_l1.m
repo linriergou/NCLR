@@ -324,7 +324,9 @@ static NCLRThemeMode NCLRThemeModeValue = NCLRThemeModeSystem;
 static NSString *const kNCLRThemeKey = @"NCLRThemeDark";
 static NSString *const kNCLRThemeModeKey = @"NCLRThemeMode";
 static NSString *const kNCLRResourceMirrorKey = @"NCLRResourceUseBMCLAPI";
+static NSString *const kNCLRResourceSourceModeKey = @"NCLRResourceSourceMode";
 static NSString *const kNCLRResourceConcurrencyKey = @"NCLRResourceDownloadConcurrency";
+static NSString *const kNCLRResourceMirrorURLKey = @"NCLRResourceMirrorURL";
 static NSString *const kNCLRMoreServerVersionsKey = @"NCLRMoreServerVersions";
 
 static BOOL NCLRMoreServerVersionsEnabled(void) {
@@ -357,6 +359,39 @@ static BOOL NCLRResourceMirrorEnabled(void) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSNumber *saved = [defaults objectForKey:kNCLRResourceMirrorKey];
     return saved == nil ? YES : saved.boolValue;
+}
+
+typedef NS_ENUM(NSInteger, NCLRResourceSourceMode) {
+    NCLRResourceSourceOfficial = 0,
+    NCLRResourceSourceBMCLAPI = 1,
+    NCLRResourceSourceCustom = 2,
+};
+
+static NCLRResourceSourceMode NCLRResourceSourceModeValue(void) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSNumber *saved = [defaults objectForKey:kNCLRResourceSourceModeKey];
+    if (saved) {
+        NSInteger mode = saved.integerValue;
+        return (NCLRResourceSourceMode)MAX(0, MIN(2, mode));
+    }
+    return NCLRResourceMirrorEnabled() ? NCLRResourceSourceBMCLAPI : NCLRResourceSourceOfficial;
+}
+
+static void NCLRResourceSetSourceMode(NCLRResourceSourceMode mode) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    [defaults setInteger:mode forKey:kNCLRResourceSourceModeKey];
+    [defaults setBool:(mode == NCLRResourceSourceBMCLAPI) forKey:kNCLRResourceMirrorKey];
+}
+
+static NSString *NCLRResourceSourceSummary(void) {
+    switch (NCLRResourceSourceModeValue()) {
+        case NCLRResourceSourceBMCLAPI:
+            return @"国内源（BMCLAPI）";
+        case NCLRResourceSourceCustom:
+            return NCLRResourceMirrorOrigin();
+        default:
+            return @"官方源";
+    }
 }
 
 static void NCLRThemeResolveFromTraitCollection(UITraitCollection *traitCollection) {
@@ -9993,8 +10028,7 @@ static const CGFloat NCLRLauncherSidebarWidth = 228.0;
     NCLRInputPreferences *preferences = NCLRInputPreferences.shared;
     UISegmentedControl *theme = [self segments:@[@"跟随系统", @"深色", @"浅色"] index:NCLRThemeModeValue
                                          action:@selector(themeChanged:)];
-    BOOL mirror = NCLRResourceMirrorEnabled();
-    UISegmentedControl *source = [self segments:@[@"官方源", @"国内源"] index:mirror ? 1 : 0
+    UISegmentedControl *source = [self segments:@[@"官方源", @"国内源", @"自定义"] index:NCLRResourceSourceModeValue()
                                           action:@selector(downloadSourceChanged:)];
     source.accessibilityLabel = @"资源下载源";
     source.accessibilityIdentifier = @"nclr.settings.downloadSource";
@@ -10074,6 +10108,7 @@ static const CGFloat NCLRLauncherSidebarWidth = 228.0;
         @"mouseLookSensitivity": self.mouseLookSensitivitySlider,
         @"mouseLookSensitivityValue": [NSString stringWithFormat:@"%.2f×", self.mouseLookSensitivitySlider.value],
         @"concurrencyValue": [NSString stringWithFormat:@"%ld 路", (long)concurrency],
+        @"sourceValue": NCLRResourceSourceSummary(),
         @"wasmValue": wasm.accessibilityValue,
         @"guestStack": guestStack,
         @"callBudget": callBudget, @"callBudgetValue": NCLRCallBudgetLabel(budget),
@@ -10178,8 +10213,64 @@ static const CGFloat NCLRLauncherSidebarWidth = 228.0;
 }
 
 - (void)downloadSourceChanged:(UISegmentedControl *)sender {
-    [NSUserDefaults.standardUserDefaults setBool:sender.selectedSegmentIndex == 1
-                                         forKey:kNCLRResourceMirrorKey];
+    if (sender.selectedSegmentIndex == NCLRResourceSourceCustom) {
+        [self promptForMirrorOrigin:sender];
+        return;
+    }
+    if (sender.selectedSegmentIndex != NCLRResourceSourceOfficial &&
+        sender.selectedSegmentIndex != NCLRResourceSourceBMCLAPI) {
+        sender.selectedSegmentIndex = NCLRResourceSourceModeValue();
+        return;
+    }
+    NCLRResourceSetSourceMode((NCLRResourceSourceMode)sender.selectedSegmentIndex);
+    [self.pageContent updateValues:@{@"sourceValue": NCLRResourceSourceSummary()}];
+}
+
+- (void)promptForMirrorOrigin:(UISegmentedControl *)sender {
+    NCLRResourceSourceMode previous = NCLRResourceSourceModeValue();
+    NSString *saved = [NSUserDefaults.standardUserDefaults stringForKey:kNCLRResourceMirrorURLKey] ?: @"";
+    UIAlertController *alert = [UIAlertController
+        alertControllerWithTitle:@"自定义镜像源"
+                         message:@"填写镜像地址，支持 http/https 与端口，例如 http://192.168.1.20:8080 或 https://bmclapi2.bangbang93.com。目录结构与 BMCLAPI 相同：/assets、/v1/objects、/v1/packages。镜像失败时会自动回退 Mojang 官方源。"
+                  preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"http://192.168.1.20:8080";
+        field.text = saved;
+        field.keyboardType = UIKeyboardTypeURL;
+        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+        field.clearButtonMode = UITextFieldViewModeWhileEditing;
+    }];
+    __weak typeof(self) weakSelf = self;
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel
+        handler:^(UIAlertAction *action) {
+            sender.selectedSegmentIndex = previous;
+        }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault
+        handler:^(UIAlertAction *action) {
+            NSString *value = [alert.textFields.firstObject.text
+                stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            NSURLComponents *parts = value.length ? [NSURLComponents componentsWithString:value] : nil;
+            NSString *scheme = parts.scheme.lowercaseString;
+            if (!parts.host.length ||
+                !([scheme isEqualToString:@"http"] || [scheme isEqualToString:@"https"])) {
+                sender.selectedSegmentIndex = previous;
+                [weakSelf.pageContent updateValues:@{@"sourceValue": NCLRResourceSourceSummary()}];
+                [weakSelf presentMirrorHint:@"地址无效，需要形如 http://192.168.1.20:8080"];
+                return;
+            }
+            [NSUserDefaults.standardUserDefaults setObject:value forKey:kNCLRResourceMirrorURLKey];
+            NCLRResourceSetSourceMode(NCLRResourceSourceCustom);
+            [weakSelf.pageContent updateValues:@{@"sourceValue": NCLRResourceSourceSummary()}];
+        }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)presentMirrorHint:(NSString *)message {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"自定义镜像源"
+        message:message preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)downloadConcurrencyChanged:(UISlider *)sender {
@@ -12485,7 +12576,8 @@ static NSString *NCLRResourceObjectPath(NSString *objects, NSString *hash) {
         previousHost = host;
         if (!sourceChanged && now - lastReport < 0.25) return;
         lastReport = now;
-        NSString *source = [host isEqualToString:@"bmclapi2.bangbang93.com"] ? @"BMCLAPI" : @"官方";
+        NSString *source = [[host lowercaseString] isEqualToString:NCLRResourceMirrorHostName()]
+            ? @"镜像源" : @"官方";
         NSString *line;
         if (bytes == size.unsignedLongLongValue) {
             line = [NSString stringWithFormat:@"校验并保存 %@…", name];
@@ -12512,7 +12604,7 @@ static NSString *NCLRResourceObjectPath(NSString *objects, NSString *hash) {
     UIApplication.sharedApplication.idleTimerDisabled = YES;
     self.cancellable = YES;
     self.cancelRequested = NO;
-    BOOL preferMirror = NCLRResourceMirrorEnabled();
+    BOOL preferMirror = NCLRResourceSourceModeValue() != NCLRResourceSourceOfficial;
     NSInteger concurrency = NCLRResourceDownloadConcurrency();
     self.progressValue = 0;
     self.lastLine = @"准备游戏资源";
