@@ -1140,13 +1140,13 @@ private final class NCLRBackgroundDownloader: NSObject, URLSessionDownloadDelega
         if let path = job.resumeDataPath { try? fileManager.removeItem(atPath: path) }
         job.resumeDataPath = nil
         let createFailed = ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCannotCreateFile
-        if job.source == .community && createFailed {
+        if createFailed {
             // A background daemon failure can persist across retries with resume data.
             if job.foregroundRetry != true {
                 job.foregroundRetry = true
                 job.bytesReceived = 0
                 job.automaticRetries = 0
-                retryLocked(job, reason: "后台无法创建文件，改用前台重新下载。")
+                retryLocked(job, reason: job.source == .community ? "后台无法创建文件，改用前台重新下载。" : "后台无法创建文件，改用前台重新下载（光影/资源包）。")
                 return
             }
             job.state = .failed
