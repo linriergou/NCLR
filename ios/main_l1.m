@@ -10028,7 +10028,10 @@ static const CGFloat NCLRLauncherSidebarWidth = 228.0;
     NCLRInputPreferences *preferences = NCLRInputPreferences.shared;
     UISegmentedControl *theme = [self segments:@[@"跟随系统", @"深色", @"浅色"] index:NCLRThemeModeValue
                                          action:@selector(themeChanged:)];
-    UISegmentedControl *source = [self segments:@[@"官方源", @"国内源", @"自定义"] index:NCLRResourceSourceModeValue()
+    BOOL mirror = NCLRResourceMirrorEnabled();
+    NSInteger sourceMode = (NSInteger)NCLRResourceSourceModeValue();
+    if (mirror && sourceMode == (NSInteger)NCLRResourceSourceOfficial) sourceMode = (NSInteger)NCLRResourceSourceBMCLAPI;
+    UISegmentedControl *source = [self segments:@[@"官方源", @"国内源", @"自定义"] index:sourceMode
                                           action:@selector(downloadSourceChanged:)];
     source.accessibilityLabel = @"资源下载源";
     source.accessibilityIdentifier = @"nclr.settings.downloadSource";
@@ -12604,7 +12607,8 @@ static NSString *NCLRResourceObjectPath(NSString *objects, NSString *hash) {
     UIApplication.sharedApplication.idleTimerDisabled = YES;
     self.cancellable = YES;
     self.cancelRequested = NO;
-    BOOL preferMirror = NCLRResourceSourceModeValue() != NCLRResourceSourceOfficial;
+    BOOL preferMirror = NCLRResourceMirrorEnabled();
+    if (NCLRResourceSourceModeValue() == NCLRResourceSourceCustom) preferMirror = YES;
     NSInteger concurrency = NCLRResourceDownloadConcurrency();
     self.progressValue = 0;
     self.lastLine = @"准备游戏资源";
