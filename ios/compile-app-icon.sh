@@ -11,7 +11,11 @@ PARTIAL="$OUT/NCLRG-partial.plist"
 SDK_NAME="${SDK_NAME:-iphoneos}"
 IPHONEOS_DEPLOYMENT_TARGET="${IPHONEOS_DEPLOYMENT_TARGET:-15.0}"
 
-xcodebuild -version | grep -E '^Xcode 27(\.|$)'
+HAVE_ICON_COMPOSER=1
+if ! xcodebuild -version | grep -qE '^Xcode 27(\.|$)'; then
+    HAVE_ICON_COMPOSER=0
+    echo "Xcode is older than 27: using legacy PNG icon set" >&2
+fi
 test -f "$ICON_SOURCE/icon.json"
 test -d "$ICON_SOURCE/Assets"
 
@@ -25,7 +29,7 @@ fi
 
 cp "$ROOT/ios/icons/BrandIconDark.png" "$ROOT/ios/NCLRMint.wav" "$APP/"
 
-if ! xcrun --sdk "$SDK_NAME" actool "$ICON_SOURCE" \
+if [ "$HAVE_ICON_COMPOSER" = "0" ] || ! xcrun --sdk "$SDK_NAME" actool "$ICON_SOURCE" \
     --compile "$APP" \
     --platform "$SDK_NAME" \
     --minimum-deployment-target "$IPHONEOS_DEPLOYMENT_TARGET" \

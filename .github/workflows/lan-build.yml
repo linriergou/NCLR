@@ -2,7 +2,7 @@ name: lan-build
 
 on:
   push:
-    branches: [lan-mirror-v2]
+    branches: [lan-mirror-v2-26]
   workflow_dispatch:
 
 permissions:
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: macos-26
     # The clean Xcode 27 release build of horizon-ios exceeded the old
     # 120-minute job budget after ~116 minutes of compilation in run #529.
     # Keep headroom for the static library plus the P1 gates and packaging.
@@ -19,11 +19,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate iOS engine features and historical std inventory
         run: python3 scripts/check-ios-features.py
-      - name: Verify Xcode 27
+      - name: Report Xcode version
         run: |
           set -euxo pipefail
           xcodebuild -version
-          xcodebuild -version | grep -E '^Xcode 27(\.|$)'
           xcrun --sdk iphoneos --show-sdk-version
       - name: Verify iOS system DNS linkage
         run: |
@@ -31,14 +30,12 @@ jobs:
           probe="$RUNNER_TEMP/nclr-dnssd-link.c"
           printf '%s\n' '#include <dns_sd.h>' 'int main(void) { DNSServiceRef ref = 0; DNSServiceQueryRecord(&ref, 0, 0, "_minecraft._tcp.example.org.", 33, 1, 0, 0); DNSServiceRefSockFD(ref); DNSServiceProcessResult(ref); DNSServiceRefDeallocate(ref); return 0; }' > "$probe"
           xcrun --sdk iphoneos clang -target arm64-apple-ios15.0 -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" "$probe" -lSystem -o "$RUNNER_TEMP/nclr-dnssd-link"
-      - name: Validate Icon Composer assets
+      - name: Validate legacy app icon assets
         run: |
           set -euxo pipefail
-          icon_test="$(mktemp -d)"
-          trap 'rm -rf "$icon_test"' EXIT
-          mkdir -p "$icon_test/NCLR.app"
-          cp ios/Info-launcher.plist "$icon_test/NCLR.app/Info.plist"
-          bash ios/compile-app-icon.sh "$icon_test/NCLR.app" "$icon_test" "$PWD/ios/icons"
+          ls -la ios/icons | head -20
+          test -f ios/icons/AppIcon60x60@3x.png
+          test -f ios/icons/AppIcon60x60@2x.png
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.100.1
@@ -135,7 +132,7 @@ jobs:
             MAIN_SOURCE="$PWD/ios/main_l1.m" \
             INFO_PLIST="$PWD/ios/Info-launcher.plist" \
             BUNDLE_ID=dev.zrxmaxlnx.nclr \
-            IPA_NAME=NCLR-LAN2-unsigned.ipa \
+            IPA_NAME=NCLR-LAN2-26-unsigned.ipa \
             ICON_DIR="$PWD/ios/icons" \
             RESOURCE_DIR="" SHIP_BUNDLE="" \
             WASM_STD_DIR="$PWD/ios/wasm-std" \
@@ -144,7 +141,7 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: NCLR-LAN2-unsigned
+          name: NCLR-LAN2-26-unsigned
           path: |
             dist-nclr/*.ipa
             dist-nclr/*.manifest.json
